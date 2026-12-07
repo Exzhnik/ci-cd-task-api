@@ -202,10 +202,11 @@ jobs:
       - name: Lint Ansible playbook
         env:
           ANSIBLE_CONFIG: ${{ github.workspace }}/ansible/ansible.cfg
+          ANSIBLE_NOCOLOR: "1"
         run: |
           set -euo pipefail
           mkdir -p reports
-          ansible-lint ansible/deploy.yml | tee reports/ansible-lint.txt
+          ansible-lint ansible/deploy.yml 2>&1 | tee reports/ansible-lint.txt
 
       - name: Upload IaC reports
         if: always()
