@@ -11,3 +11,6 @@ reports/
 .venv/
 .home/
 .pipx/
+.secrets/
+.cache/
+.ghconfig/
