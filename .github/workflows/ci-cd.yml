@@ -164,11 +164,62 @@ jobs:
             target/failsafe-reports/
           if-no-files-found: warn
 
+  iac:
+    name: IaC checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Lint Dockerfile with Hadolint
+        run: |
+          set -euo pipefail
+          mkdir -p reports
+          docker run --rm \
+            -v "$PWD:/src" \
+            -w /src \
+            --entrypoint /bin/hadolint \
+            hadolint/hadolint:v2.16.1 \
+            --failure-threshold warning \
+            --format json \
+            Dockerfile > reports/hadolint.json
+
+      - name: Install ansible-lint
+        run: |
+          set -euo pipefail
+          if command -v pipx >/dev/null 2>&1; then
+            pipx install "ansible-lint==26.11.1"
+            echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          else
+            python3 -m pip install --user --break-system-packages "ansible-lint==26.11.1"
+            echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          fi
+
+      - name: Install Ansible collections
+        run: ansible-galaxy collection install -r ansible/requirements.yml
+
+      - name: Lint Ansible playbook
+        env:
+          ANSIBLE_CONFIG: ${{ github.workspace }}/ansible/ansible.cfg
+        run: |
+          set -euo pipefail
+          mkdir -p reports
+          ansible-lint ansible/deploy.yml | tee reports/ansible-lint.txt
+
+      - name: Upload IaC reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: iac-reports
+          path: reports/
+          if-no-files-found: warn
+
   build:
     name: Build multi-arch image
     runs-on: ubuntu-latest
     timeout-minutes: 40
-    needs: [secret-scanning, sast, sca, test]
+    needs: [secret-scanning, sast, sca, test, iac]
     permissions:
       contents: read
       packages: write

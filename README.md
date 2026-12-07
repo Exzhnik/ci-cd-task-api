@@ -28,6 +28,7 @@ Workflow: `.github/workflows/ci-cd.yml`.
 - Проверки и тесты: Gitleaks, Semgrep, Trivy, unit/integration.
 - Сборка: multi-arch образ `linux/amd64` + `linux/arm64`.
 - E2E и Trivy image: отдельный job, проверяются amd64 и arm64.
+- IaC: Hadolint для Dockerfile и ansible-lint для playbook.
 - Публикация: multi-arch index после E2E, только для push в `main`, с digest.
 - Деплой: Ansible по digest после публикации, затем повторный Ansible и smoke-E2E.
 - Playbook проверяет архитектуру `x86_64`/`arm64`.
