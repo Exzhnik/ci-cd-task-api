@@ -4,23 +4,22 @@
 <meta charset="utf-8">
 <title>Контрольный HTTP-запрос</title>
 <style>
-  :root { color-scheme: dark; }
   * { box-sizing: border-box; }
   body {
     margin: 0;
     padding: 30px 38px;
-    background: #0d1117;
-    color: #e6edf3;
+    background: #ffffff;
+    color: #111111;
     font: 17px/1.55 "SFMono-Regular", Menlo, Consolas, monospace;
   }
   h1 { margin: 0 0 4px; font: 600 24px/1.2 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
-  .sub { color: #8b949e; font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; margin-bottom: 24px; }
-  .prompt { color: #58a6ff; margin-top: 20px; }
-  .prompt::before { content: "$ "; color: #3fb950; }
-  pre { margin: 8px 0 0; white-space: pre-wrap; color: #c9d1d9; }
-  .ok { color: #3fb950; font-weight: 600; }
-  .muted { color: #8b949e; }
-  .json { color: #d2a8ff; }
+  .sub { color: #333333; font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; margin-bottom: 24px; }
+  .prompt { color: #111111; margin-top: 20px; font-weight: 700; }
+  .prompt::before { content: "$ "; color: #111111; }
+  pre { margin: 8px 0 0; white-space: pre-wrap; color: #111111; }
+  .ok { font-weight: 700; }
+  .muted { color: #333333; }
+  .json { color: #111111; }
 </style>
 </head>
 <body>
@@ -56,6 +55,6 @@ Date: Mon, 07 Dec 2026 17:21:09 GMT
   }
 ]</span></pre>
 
-  <div class="sub" style="margin-top:22px"><span class="ok">HTTP 200</span> — приложение доступно, health <span class="ok">UP</span>, список задач читается.</div>
+  <div class="sub" style="margin-top:22px"><span class="ok">HTTP 200</span>. Приложение доступно, health <span class="ok">UP</span>, список задач читается.</div>
 </body>
 </html>
