@@ -34,15 +34,15 @@ Workflow: `.github/workflows/ci-cd.yml`.
 - Playbook проверяет архитектуру `x86_64`/`arm64`.
 - SCA и Trivy image падают при HIGH/CRITICAL.
 
-Образ: `ghcr.io/exzhnik/ci-cd-task-api:sha-7c503bc`, тег `v1.0.11`, digest `sha256:037114d2d10b1bd3e6e1848580bc135b52d925a00bb3c3c7ed99017b326da3a3`.
+Образ: `ghcr.io/exzhnik/ci-cd-task-api:sha-019a4bb`, тег `v1.0.12`, digest `sha256:7e6241ed6d6afdee365975378a4833c590665b3a35c33bf6a34c31713c4b11f8`.
 
 ## Запуск на Mac ARM
 
 Образ multi-arch, Docker Desktop на Apple Silicon выберет `linux/arm64`:
 
 ```bash
-docker pull ghcr.io/exzhnik/ci-cd-task-api:sha-7c503bc
-docker run --rm -p 8080:8080 ghcr.io/exzhnik/ci-cd-task-api:sha-7c503bc
+docker pull ghcr.io/exzhnik/ci-cd-task-api:sha-019a4bb
+docker run --rm -p 8080:8080 ghcr.io/exzhnik/ci-cd-task-api:sha-019a4bb
 ```
 
 Проверка:
@@ -75,7 +75,7 @@ DEPLOY_ENABLED=true
 
 ```bash
 ansible-playbook -i inventory.ini ansible/deploy.yml \
-  -e "image=ghcr.io/exzhnik/ci-cd-task-api@sha256:037114d2d10b1bd3e6e1848580bc135b52d925a00bb3c3c7ed99017b326da3a3" \
+  -e "image=ghcr.io/exzhnik/ci-cd-task-api@sha256:7e6241ed6d6afdee365975378a4833c590665b3a35c33bf6a34c31713c4b11f8" \
   -e "app_port=18080"
 ```
 
@@ -84,5 +84,5 @@ Inventory-шаблон: `ansible/inventory.example.ini`. Реальный invent
 ## Ссылки
 
 - Репозиторий: https://github.com/Exzhnik/ci-cd-task-api
-- Успешный запуск: https://github.com/Exzhnik/ci-cd-task-api/actions/runs/47893323925
+- Успешный запуск: https://github.com/Exzhnik/ci-cd-task-api/actions/runs/47896518105
 - PDF-отчёт: `docs/report.pdf`
