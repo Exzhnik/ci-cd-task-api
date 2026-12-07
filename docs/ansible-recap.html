@@ -26,7 +26,7 @@
   <div class="sub">Фрагменты artifacts <code>ansible-first-run.log</code> и <code>ansible-second-run.log</code>; SSH-адрес и секреты не выводятся.</div>
 
   <div class="run">Первый запуск (развёртывание нового образа)</div>
-  <pre>TASK [Require an amd64 target for the amd64 image] *****************************
+  <pre>TASK [Require a supported target architecture] *****************************
 ok: [app_server]
 
 TASK [Pull the requested application image] ************************************
@@ -39,7 +39,7 @@ PLAY RECAP *********************************************************************
 app_server  : ok=8  <span class="changed">changed=2</span>  unreachable=0  failed=0  skipped=2  rescued=0  ignored=0</pre>
 
   <div class="run">Второй запуск (тот же образ и конфигурация)</div>
-  <pre>TASK [Require an amd64 target for the amd64 image] *****************************
+  <pre>TASK [Require a supported target architecture] *****************************
 ok: [app_server]
 
 TASK [Pull the requested application image] ************************************
