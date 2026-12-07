@@ -61,6 +61,7 @@
         image: "{{ app_image }}"
         state: started
         restart_policy: unless-stopped
+        memory: "512m"
         published_ports:
           - "{{ app_port }}:{{ app_container_port }}"
         recreate: >-
