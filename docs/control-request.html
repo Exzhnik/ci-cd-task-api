@@ -24,13 +24,13 @@
 </head>
 <body>
   <h1>Контрольный HTTP-запрос к развёрнутому приложению</h1>
-  <div class="sub">Адрес сервера замаскирован. Ответ получен после Ansible-деплоя образа <code>sha-2d8c368</code>.</div>
+  <div class="sub">Адрес сервера замаскирован. Ответ получен после Ansible-деплоя образа <code>sha-bd8171f</code>.</div>
 
   <div class="prompt">curl -i http://&lt;SERVER_IP&gt;:18080/actuator/health</div>
   <pre>HTTP/1.1 200
 Content-Type: application/vnd.spring-boot.actuator.v3+json
 Transfer-Encoding: chunked
-Date: Mon, 07 Dec 2026 17:21:09 GMT
+Date: Mon, 07 Dec 2026 17:50:31 GMT
 
 <span class="json">{"groups":["liveness","readiness"],"status":"UP"}</span></pre>
 
@@ -38,20 +38,20 @@ Date: Mon, 07 Dec 2026 17:21:09 GMT
   <pre>HTTP/1.1 200
 Content-Type: application/json
 Content-Length: 260
-Date: Mon, 07 Dec 2026 17:21:09 GMT
+Date: Mon, 07 Dec 2026 17:50:31 GMT
 
 <span class="json">[
   {
     "id": 2,
     "title": "Подготовить отчёт по CI/CD",
     "completed": false,
-    "createdAt": "2026-12-07T17:18:04.404490208Z"
+    "createdAt": "2026-12-07T17:50:27.090420896Z"
   },
   {
     "id": 3,
     "title": "Проверить деплой через Ansible",
     "completed": true,
-    "createdAt": "2026-12-07T17:18:04.572356787Z"
+    "createdAt": "2026-12-07T17:50:27.258626950Z"
   }
 ]</span></pre>
 

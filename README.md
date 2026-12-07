@@ -25,11 +25,14 @@ Java 21, Spring Boot 4.1.3, REST API задач, in-memory хранилище. �
 
 Workflow: `.github/workflows/ci-cd.yml`.
 
-- PR в `main`: Gitleaks, Semgrep, Trivy, unit/integration тесты, сборка образа, E2E.
-- Push в `main`: то же, затем публикация в GHCR, Ansible-деплой, повторный Ansible, smoke-E2E.
-- `workflow_dispatch`: проверки, тесты, сборка и E2E.
+- Проверки и тесты: Gitleaks, Semgrep, Trivy, unit/integration.
+- Сборка образа: отдельный job, образ передаётся дальше artifact.
+- E2E и Trivy image: отдельный job после сборки.
+- Публикация: только после E2E, только для push в `main`.
+- Деплой: Ansible после публикации, затем повторный Ansible и smoke-E2E.
+- SCA и Trivy image падают при HIGH/CRITICAL.
 
-Образ: `ghcr.io/exzhnik/ci-cd-task-api:sha-2d8c368`, тег `v1.0.4`.
+Образ: `ghcr.io/exzhnik/ci-cd-task-api:sha-bd8171f`, тег `v1.0.5`.
 
 ## Деплой
 
@@ -55,7 +58,7 @@ DEPLOY_ENABLED=true
 
 ```bash
 ansible-playbook -i inventory.ini ansible/deploy.yml \
-  -e "image=ghcr.io/exzhnik/ci-cd-task-api:sha-2d8c368" \
+  -e "image=ghcr.io/exzhnik/ci-cd-task-api:sha-bd8171f" \
   -e "app_port=18080"
 ```
 
@@ -64,5 +67,5 @@ Inventory-шаблон: `ansible/inventory.example.ini`. Реальный invent
 ## Ссылки
 
 - Репозиторий: https://github.com/Exzhnik/ci-cd-task-api
-- Успешный запуск: https://github.com/Exzhnik/ci-cd-task-api/actions/runs/47875936510
+- Успешный запуск: https://github.com/Exzhnik/ci-cd-task-api/actions/runs/47882477498
 - PDF-отчёт: `docs/report.pdf`
