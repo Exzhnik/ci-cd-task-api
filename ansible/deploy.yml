@@ -19,6 +19,19 @@
       register: docker_version
       failed_when: docker_version.rc != 0
 
+    - name: Read target architecture
+      ansible.builtin.command:
+        cmd: uname -m
+      changed_when: false
+      register: target_arch
+
+    - name: Require an amd64 target for the amd64 image
+      ansible.builtin.assert:
+        that: target_arch.stdout == "x86_64"
+        fail_msg: >-
+          The image is built for linux/amd64, but the target reports
+          {{ target_arch.stdout }}. Use a matching host or build a multi-arch image.
+
     - name: Check that the Docker SDK for Python is available on the target
       ansible.builtin.command:
         cmd: python3 -c "import docker"

@@ -195,7 +195,7 @@ jobs:
 
       - name: Build Docker image
         run: |
-          docker build --pull \
+          docker build --pull --platform linux/amd64 \
             -t "${{ steps.meta.outputs.image }}" \
             -t "${{ steps.meta.outputs.repo }}:${{ steps.meta.outputs.version }}" \
             .
@@ -305,6 +305,7 @@ jobs:
       packages: write
     outputs:
       image: ${{ steps.tags.outputs.image }}
+      image_ref: ${{ steps.digest.outputs.image_ref }}
     steps:
       - name: Download the tested image
         uses: actions/download-artifact@v7
@@ -322,10 +323,20 @@ jobs:
         id: tags
         run: echo "image=${{ needs.build.outputs.image }}" >> "$GITHUB_OUTPUT"
 
-      - name: Publish image to GHCR
+      - name: Publish image and resolve digest
+        id: digest
         run: |
-          docker push "${{ needs.build.outputs.image }}"
+          set -euo pipefail
+          push_output="$(docker push "${{ needs.build.outputs.image }}" 2>&1)"
+          printf '%s\n' "$push_output"
+          digest="$(printf '%s\n' "$push_output" | sed -n 's/.*digest: \(sha256:[0-9a-f]*\).*/\1/p' | tail -1)"
+          if [[ -z "$digest" ]]; then
+            digest="$(docker image inspect "${{ needs.build.outputs.image }}" --format '{{range .RepoDigests}}{{println .}}{{end}}' | sed -n 's/.*@//p' | head -1)"
+          fi
+          [[ -n "$digest" ]]
           docker push "${{ needs.build.outputs.repo }}:${{ needs.build.outputs.version }}"
+          echo "image_ref=${{ needs.build.outputs.repo }}@$digest" >> "$GITHUB_OUTPUT"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
 
   deploy:
     name: Deploy with Ansible
@@ -389,7 +400,7 @@ jobs:
           ansible-playbook \
             -i "$RUNNER_TEMP/ansible/inventory.ini" \
             ansible/deploy.yml \
-            -e "image=${{ needs.publish.outputs.image }}" \
+            -e "image=${{ needs.publish.outputs.image_ref }}" \
             -e "app_port=${{ vars.APP_PORT || '8080' }}" \
             | tee ansible-first-run.log
 
@@ -403,7 +414,7 @@ jobs:
           ansible-playbook \
             -i "$RUNNER_TEMP/ansible/inventory.ini" \
             ansible/deploy.yml \
-            -e "image=${{ needs.publish.outputs.image }}" \
+            -e "image=${{ needs.publish.outputs.image_ref }}" \
             -e "app_port=${{ vars.APP_PORT || '8080' }}" \
             | tee ansible-second-run.log
           grep -Eq 'changed=0.*failed=0' ansible-second-run.log
