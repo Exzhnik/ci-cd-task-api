@@ -111,7 +111,7 @@ jobs:
             --severity CRITICAL,HIGH \
             --format sarif \
             --output reports/trivy-fs.sarif \
-            --exit-code 0 \
+            --exit-code 1 \
             --no-progress \
             .
           docker run --rm \
@@ -124,7 +124,7 @@ jobs:
             --severity CRITICAL,HIGH \
             --format table \
             --output reports/trivy-fs.txt \
-            --exit-code 0 \
+            --exit-code 1 \
             --no-progress \
             .
 
@@ -165,21 +165,22 @@ jobs:
           if-no-files-found: warn
 
   build:
-    name: Build image, E2E and publish
+    name: Build image
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 20
     needs: [secret-scanning, sast, sca, test]
     permissions:
       contents: read
-      packages: write
     outputs:
-      image: ${{ steps.image.outputs.name }}
+      image: ${{ steps.meta.outputs.image }}
+      repo: ${{ steps.meta.outputs.repo }}
+      version: ${{ steps.meta.outputs.version }}
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
 
       - name: Compute image tags
-        id: image
+        id: meta
         run: |
           set -euo pipefail
           repo="ghcr.io/${GITHUB_REPOSITORY,,}"
@@ -189,20 +190,56 @@ jobs:
             echo "repo=$repo"
             echo "tag=$tag"
             echo "version=$version"
-            echo "name=$repo:$tag"
+            echo "image=$repo:$tag"
           } >> "$GITHUB_OUTPUT"
 
       - name: Build Docker image
         run: |
           docker build --pull \
-            -t "${{ steps.image.outputs.name }}" \
-            -t "${{ steps.image.outputs.repo }}:${{ steps.image.outputs.version }}" \
+            -t "${{ steps.meta.outputs.image }}" \
+            -t "${{ steps.meta.outputs.repo }}:${{ steps.meta.outputs.version }}" \
             .
+
+      - name: Save image for E2E and publish
+        run: |
+          set -euo pipefail
+          docker save \
+            "${{ steps.meta.outputs.image }}" \
+            "${{ steps.meta.outputs.repo }}:${{ steps.meta.outputs.version }}" \
+            | gzip -1 > docker-image.tar.gz
+
+      - name: Upload image artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: docker-image
+          path: docker-image.tar.gz
+          compression-level: 0
+          retention-days: 3
+
+  e2e:
+    name: E2E and image scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    needs: build
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Download the built image
+        uses: actions/download-artifact@v7
+        with:
+          name: docker-image
+          path: .
+
+      - name: Load the built image
+        run: gunzip -c docker-image.tar.gz | docker load
 
       - name: Start the built image for E2E
         run: |
           set -euo pipefail
-          docker run -d --name task-api-e2e -p 18080:8080 "${{ steps.image.outputs.name }}"
+          docker run -d --name task-api-e2e -p 18080:8080 "${{ needs.build.outputs.image }}"
           for _ in $(seq 1 30); do
             if curl -fsS http://127.0.0.1:18080/actuator/health >/dev/null 2>&1; then
               exit 0
@@ -242,19 +279,9 @@ jobs:
             --severity CRITICAL,HIGH \
             --format table \
             --output /reports/trivy-image.txt \
-            --exit-code 0 \
+            --exit-code 1 \
             --no-progress \
-            "${{ steps.image.outputs.name }}"
-
-      - name: Log in to GHCR
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
-
-      - name: Publish image to GHCR
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        run: |
-          docker push "${{ steps.image.outputs.name }}"
-          docker push "${{ steps.image.outputs.repo }}:${{ steps.image.outputs.version }}"
+            "${{ needs.build.outputs.image }}"
 
       - name: Upload E2E and image scan reports
         if: always()
@@ -267,11 +294,44 @@ jobs:
             reports/
           if-no-files-found: warn
 
+  publish:
+    name: Publish image
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: [build, e2e]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image: ${{ steps.tags.outputs.image }}
+    steps:
+      - name: Download the tested image
+        uses: actions/download-artifact@v7
+        with:
+          name: docker-image
+          path: .
+
+      - name: Load the tested image
+        run: gunzip -c docker-image.tar.gz | docker load
+
+      - name: Log in to GHCR
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      - name: Record image reference
+        id: tags
+        run: echo "image=${{ needs.build.outputs.image }}" >> "$GITHUB_OUTPUT"
+
+      - name: Publish image to GHCR
+        run: |
+          docker push "${{ needs.build.outputs.image }}"
+          docker push "${{ needs.build.outputs.repo }}:${{ needs.build.outputs.version }}"
+
   deploy:
     name: Deploy with Ansible
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    needs: build
+    needs: publish
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DEPLOY_ENABLED == 'true'
     environment:
       name: production
@@ -329,7 +389,7 @@ jobs:
           ansible-playbook \
             -i "$RUNNER_TEMP/ansible/inventory.ini" \
             ansible/deploy.yml \
-            -e "image=${{ needs.build.outputs.image }}" \
+            -e "image=${{ needs.publish.outputs.image }}" \
             -e "app_port=${{ vars.APP_PORT || '8080' }}" \
             | tee ansible-first-run.log
 
@@ -343,7 +403,7 @@ jobs:
           ansible-playbook \
             -i "$RUNNER_TEMP/ansible/inventory.ini" \
             ansible/deploy.yml \
-            -e "image=${{ needs.build.outputs.image }}" \
+            -e "image=${{ needs.publish.outputs.image }}" \
             -e "app_port=${{ vars.APP_PORT || '8080' }}" \
             | tee ansible-second-run.log
           grep -Eq 'changed=0.*failed=0' ansible-second-run.log
