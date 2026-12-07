@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Контрольный HTTP-запрос</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 30px 38px;
+    background: #0d1117;
+    color: #e6edf3;
+    font: 17px/1.55 "SFMono-Regular", Menlo, Consolas, monospace;
+  }
+  h1 { margin: 0 0 4px; font: 600 24px/1.2 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  .sub { color: #8b949e; font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; margin-bottom: 24px; }
+  .prompt { color: #58a6ff; margin-top: 20px; }
+  .prompt::before { content: "$ "; color: #3fb950; }
+  pre { margin: 8px 0 0; white-space: pre-wrap; color: #c9d1d9; }
+  .ok { color: #3fb950; font-weight: 600; }
+  .muted { color: #8b949e; }
+  .json { color: #d2a8ff; }
+</style>
+</head>
+<body>
+  <h1>Контрольный HTTP-запрос к развёрнутому приложению</h1>
+  <div class="sub">Адрес сервера замаскирован. Ответ получен после Ansible-деплоя образа <code>sha-2d8c368</code>.</div>
+
+  <div class="prompt">curl -i http://&lt;SERVER_IP&gt;:18080/actuator/health</div>
+  <pre>HTTP/1.1 200
+Content-Type: application/vnd.spring-boot.actuator.v3+json
+Transfer-Encoding: chunked
+Date: Mon, 07 Dec 2026 17:21:09 GMT
+
+<span class="json">{"groups":["liveness","readiness"],"status":"UP"}</span></pre>
+
+  <div class="prompt">curl -i http://&lt;SERVER_IP&gt;:18080/api/tasks</div>
+  <pre>HTTP/1.1 200
+Content-Type: application/json
+Content-Length: 260
+Date: Mon, 07 Dec 2026 17:21:09 GMT
+
+<span class="json">[
+  {
+    "id": 2,
+    "title": "Подготовить отчёт по CI/CD",
+    "completed": false,
+    "createdAt": "2026-12-07T17:18:04.404490208Z"
+  },
+  {
+    "id": 3,
+    "title": "Проверить деплой через Ansible",
+    "completed": true,
+    "createdAt": "2026-12-07T17:18:04.572356787Z"
+  }
+]</span></pre>
+
+  <div class="sub" style="margin-top:22px"><span class="ok">HTTP 200</span> — приложение доступно, health <span class="ok">UP</span>, список задач читается.</div>
+</body>
+</html>

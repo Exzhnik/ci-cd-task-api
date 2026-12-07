@@ -6,7 +6,7 @@
 
 - Java 21, Spring Boot 4.1, Maven Wrapper
 - REST API для задач, in-memory хранилище
-- JUnit 5, MockMvc/TestRestTemplate, bash E2E через API
+- JUnit 5, RestTestClient, bash E2E через API
 - Docker, multistage build
 - GitHub Actions, GHCR
 - Ansible + `community.docker`
@@ -152,3 +152,12 @@ tests/e2e.sh                  # E2E через API
 Dockerfile                    # multistage build
 docs/                         # отчёт и скриншоты
 ```
+
+## Результаты
+
+- Успешный запуск: [Actions run #47875936510](https://github.com/Exzhnik/ci-cd-task-api/actions/runs/47875936510)
+- Образ: `ghcr.io/exzhnik/ci-cd-task-api:sha-2d8c368` (`v1.0.4`), digest `sha256:d9446def85e8c734d112b28b2f8179c10f856fd195ad22552942762e003ec037`
+- Проверки: Gitleaks 0, Semgrep 0, Trivy fs 0 HIGH/CRITICAL, Trivy image 0
+- Тесты: 7 unit + 3 integration, E2E 8/8 против образа и 8/8 после деплоя
+- Ansible: первый запуск `changed=2`, второй `changed=0`, `failed=0`
+- PDF-отчёт: [docs/report.pdf](docs/report.pdf)

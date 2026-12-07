@@ -14,3 +14,6 @@ reports/
 .secrets/
 .cache/
 .ghconfig/
+.chrome/
+artifacts/
+artifacts-boot4/
