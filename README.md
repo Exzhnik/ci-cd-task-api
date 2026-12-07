@@ -122,6 +122,8 @@ Playbook: `ansible/deploy.yml`. Он:
 
 Опционально можно задать repository variable `APP_PORT` (по умолчанию `8080`).
 
+Деплой включается repository variable `DEPLOY_ENABLED=true` после того, как добавлены secrets и сервер подготовлен. Пока переменная не задана, push в `main` выполняет все проверки, сборку и E2E, но не пытается подключиться к серверу.
+
 `SSH_KNOWN_HOSTS` лучше получить заранее, а не отключать проверку host key:
 
 ```bash
