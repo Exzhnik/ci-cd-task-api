@@ -1,0 +1,11 @@
+.git
+.github
+.gitignore
+.idea
+.m2repo
+target
+docs
+ansible
+tests
+*.iml
+README.md

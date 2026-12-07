@@ -1,0 +1,78 @@
+---
+- name: Deploy Task API
+  hosts: app
+  gather_facts: false
+  vars:
+    app_name: task-api
+    app_container_port: 8080
+    app_port: "{{ app_port | default(8080) }}"
+    app_image: "{{ image }}"
+    registry: ghcr.io
+    registry_user: "{{ lookup('env', 'REGISTRY_USER') }}"
+    registry_token: "{{ lookup('env', 'REGISTRY_TOKEN') }}"
+
+  tasks:
+    - name: Check that Docker CLI is available
+      ansible.builtin.command:
+        cmd: docker version
+      changed_when: false
+      register: docker_version
+      failed_when: docker_version.rc != 0
+
+    - name: Check that the Docker SDK for Python is available on the target
+      ansible.builtin.command:
+        cmd: python3 -c "import docker"
+      changed_when: false
+      failed_when: false
+      register: docker_sdk
+
+    - name: Explain how to install the missing Docker SDK for Python
+      ansible.builtin.fail:
+        msg: >-
+          The Docker SDK for Python is required by community.docker modules.
+          Install it once on the server, for example:
+          sudo apt-get update && sudo apt-get install -y python3-docker
+      when: docker_sdk.rc != 0
+
+    - name: Log in to the container registry
+      community.docker.docker_login:
+        registry: "{{ registry }}"
+        username: "{{ registry_user }}"
+        password: "{{ registry_token }}"
+        reauthorize: false
+      no_log: true
+      when: registry_token | length > 0
+
+    - name: Pull the requested application image
+      community.docker.docker_image:
+        name: "{{ app_image }}"
+        source: pull
+        force_source: false
+      register: pulled_image
+
+    - name: Inspect the current application container
+      community.docker.docker_container_info:
+        name: "{{ app_name }}"
+      register: current_container
+
+    - name: Start or update the application container
+      community.docker.docker_container:
+        name: "{{ app_name }}"
+        image: "{{ app_image }}"
+        state: started
+        restart_policy: unless-stopped
+        published_ports:
+          - "{{ app_port }}:{{ app_container_port }}"
+        recreate: >-
+          {{ current_container.exists
+             and current_container.container.Config.Image != app_image }}
+
+    - name: Wait until the application health endpoint is ready
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ app_port }}/actuator/health"
+        status_code: 200
+      register: health
+      until: health.status == 200 and (health.json.status | default('')) == "UP"
+      retries: 30
+      delay: 2
+      changed_when: false

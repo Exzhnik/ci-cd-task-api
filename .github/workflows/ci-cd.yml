@@ -1,0 +1,353 @@
+name: CI/CD
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pipeline-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  JAVA_VERSION: "21"
+
+jobs:
+  secret-scanning:
+    name: Secret scanning
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository with full history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Scan repository for secrets with Gitleaks
+        run: |
+          mkdir -p reports
+          docker run --rm \
+            -v "$PWD:/repo" \
+            -w /repo \
+            ghcr.io/gitleaks/gitleaks:v8.30.1 \
+            detect \
+            --source . \
+            --report-format sarif \
+            --report-path reports/gitleaks.sarif \
+            --redact \
+            --verbose
+
+      - name: Upload Gitleaks report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gitleaks-report
+          path: reports/
+          if-no-files-found: warn
+
+  sast:
+    name: SAST
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Analyze Java source with Semgrep
+        run: |
+          mkdir -p reports
+          docker run --rm \
+            -v "$PWD:/src" \
+            -w /src \
+            semgrep/semgrep:1.188.0 \
+            semgrep scan \
+            --config p/java \
+            --sarif \
+            --output reports/semgrep.sarif \
+            --error \
+            --metrics=off
+
+      - name: Upload Semgrep report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: semgrep-report
+          path: reports/
+          if-no-files-found: warn
+
+  sca:
+    name: Dependency scanning
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Scan direct and transitive dependencies with Trivy
+        run: |
+          mkdir -p reports
+          docker run --rm \
+            -v "$PWD:/src" \
+            -w /src \
+            aquasec/trivy:0.77.0 \
+            fs \
+            --scanners vuln \
+            --severity CRITICAL,HIGH \
+            --format sarif \
+            --output reports/trivy-fs.sarif \
+            --exit-code 0 \
+            --no-progress \
+            .
+          docker run --rm \
+            -v "$PWD:/src" \
+            -w /src \
+            aquasec/trivy:0.77.0 \
+            fs \
+            --scanners vuln \
+            --severity CRITICAL,HIGH \
+            --format table \
+            --output reports/trivy-fs.txt \
+            --exit-code 0 \
+            --no-progress \
+            .
+
+      - name: Upload Trivy report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: trivy-fs-report
+          path: reports/
+          if-no-files-found: warn
+
+  test:
+    name: Unit and integration tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+          cache: maven
+
+      - name: Run tests
+        run: ./mvnw -B -ntp verify
+
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports
+          path: |
+            target/surefire-reports/
+            target/failsafe-reports/
+          if-no-files-found: warn
+
+  build:
+    name: Build image, E2E and publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    needs: [secret-scanning, sast, sca, test]
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image: ${{ steps.image.outputs.name }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Compute image tags
+        id: image
+        run: |
+          set -euo pipefail
+          repo="ghcr.io/${GITHUB_REPOSITORY,,}"
+          tag="sha-${GITHUB_SHA::7}"
+          version="v1.0.${GITHUB_RUN_NUMBER}"
+          {
+            echo "repo=$repo"
+            echo "tag=$tag"
+            echo "version=$version"
+            echo "name=$repo:$tag"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Build Docker image
+        run: |
+          docker build --pull \
+            -t "${{ steps.image.outputs.name }}" \
+            -t "${{ steps.image.outputs.repo }}:${{ steps.image.outputs.version }}" \
+            .
+
+      - name: Start the built image for E2E
+        run: |
+          set -euo pipefail
+          docker run -d --name task-api-e2e -p 18080:8080 "${{ steps.image.outputs.name }}"
+          for _ in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:18080/actuator/health >/dev/null 2>&1; then
+              exit 0
+            fi
+            if ! docker ps --format '{{.Names}}' | grep -qx task-api-e2e; then
+              echo "E2E container exited before becoming healthy" >&2
+              docker logs task-api-e2e || true
+              exit 1
+            fi
+            sleep 2
+          done
+          echo "E2E container did not become healthy in time" >&2
+          docker logs task-api-e2e || true
+          exit 1
+
+      - name: Run E2E scenario against the image
+        run: ./tests/e2e.sh http://127.0.0.1:18080 e2e-report.txt
+
+      - name: Save E2E container logs
+        if: always()
+        run: docker logs task-api-e2e > e2e-container.log 2>&1 || true
+
+      - name: Stop E2E container
+        if: always()
+        run: docker rm -f task-api-e2e || true
+
+      - name: Scan the runtime image with Trivy
+        if: success()
+        run: |
+          mkdir -p reports
+          docker run --rm \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            -v "$PWD/reports:/reports" \
+            aquasec/trivy:0.77.0 \
+            image \
+            --scanners vuln \
+            --severity CRITICAL,HIGH \
+            --format table \
+            --output /reports/trivy-image.txt \
+            --exit-code 0 \
+            --no-progress \
+            "${{ steps.image.outputs.name }}"
+
+      - name: Log in to GHCR
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      - name: Publish image to GHCR
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          docker push "${{ steps.image.outputs.name }}"
+          docker push "${{ steps.image.outputs.repo }}:${{ steps.image.outputs.version }}"
+
+      - name: Upload E2E and image scan reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-and-image-scan-reports
+          path: |
+            e2e-report.txt
+            e2e-container.log
+            reports/
+          if-no-files-found: warn
+
+  deploy:
+    name: Deploy with Ansible
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    environment:
+      name: production
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install Ansible
+        run: |
+          set -euo pipefail
+          if command -v pipx >/dev/null 2>&1; then
+            pipx install "ansible-core==2.19.4"
+            echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          else
+            python3 -m pip install --user --break-system-packages "ansible-core==2.19.4"
+            echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          fi
+
+      - name: Install Ansible collections
+        run: ansible-galaxy collection install -r ansible/requirements.yml
+
+      - name: Configure SSH
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          install -m 700 -d "$HOME/.ssh"
+          printf '%s\n' "$SSH_PRIVATE_KEY" > "$HOME/.ssh/id_ed25519"
+          chmod 600 "$HOME/.ssh/id_ed25519"
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          chmod 600 "$HOME/.ssh/known_hosts"
+
+      - name: Generate inventory from secrets
+        env:
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+          SERVER_USER: ${{ secrets.SERVER_USER }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/ansible"
+          cat > "$RUNNER_TEMP/ansible/inventory.ini" <<EOF
+          [app]
+          app_server ansible_host=${SERVER_HOST} ansible_user=${SERVER_USER} ansible_ssh_private_key_file=$HOME/.ssh/id_ed25519
+          EOF
+
+      - name: Deploy the published image
+        env:
+          REGISTRY_USER: ""
+          REGISTRY_TOKEN: ""
+          ANSIBLE_NOCOLOR: "1"
+        run: |
+          set -euo pipefail
+          ansible-playbook \
+            -i "$RUNNER_TEMP/ansible/inventory.ini" \
+            ansible/deploy.yml \
+            -e "image=${{ needs.build.outputs.image }}" \
+            -e "app_port=${{ vars.APP_PORT || '8080' }}" \
+            | tee ansible-first-run.log
+
+      - name: Re-run Ansible and prove idempotency
+        env:
+          REGISTRY_USER: ""
+          REGISTRY_TOKEN: ""
+          ANSIBLE_NOCOLOR: "1"
+        run: |
+          set -euo pipefail
+          ansible-playbook \
+            -i "$RUNNER_TEMP/ansible/inventory.ini" \
+            ansible/deploy.yml \
+            -e "image=${{ needs.build.outputs.image }}" \
+            -e "app_port=${{ vars.APP_PORT || '8080' }}" \
+            | tee ansible-second-run.log
+          grep -Eq 'changed=0.*failed=0' ansible-second-run.log
+
+      - name: Smoke-test the deployed application
+        env:
+          APP_BASE_URL: http://${{ secrets.SERVER_HOST }}:${{ vars.APP_PORT || '8080' }}
+        run: ./tests/e2e.sh "$APP_BASE_URL" deploy-e2e-report.txt
+
+      - name: Upload deployment evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: deployment-evidence
+          path: |
+            ansible-first-run.log
+            ansible-second-run.log
+            deploy-e2e-report.txt
+          if-no-files-found: warn

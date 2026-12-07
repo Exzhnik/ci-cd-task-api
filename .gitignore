@@ -1,0 +1,13 @@
+target/
+.m2repo/
+.idea/
+*.iml
+.DS_Store
+*.log
+.env
+reports/
+.tools/
+.run/
+.venv/
+.home/
+.pipx/
