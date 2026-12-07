@@ -2,83 +2,86 @@ package com.exzhnik.taskapi.task;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.net.URI;
-
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.web.client.TestRestTemplate;
-import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.http.HttpEntity;
-import org.springframework.http.HttpMethod;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.client.RestTestClient;
+import org.springframework.test.web.servlet.client.EntityExchangeResult;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@AutoConfigureRestTestClient
 class TaskApiIT {
 
-    @LocalServerPort
-    private int port;
-
     @Autowired
-    private TestRestTemplate restTemplate;
+    private RestTestClient restClient;
 
     @Test
     void completesFullTaskLifecycleOverHttp() {
-        ResponseEntity<Task> created = restTemplate.postForEntity(
-                url("/api/tasks"),
-                new CreateTaskRequest("Write the report"),
-                Task.class);
+        EntityExchangeResult<Task> created = restClient.post()
+                .uri("/api/tasks")
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(new CreateTaskRequest("Write the report"))
+                .exchange()
+                .expectStatus().isCreated()
+                .expectBody(Task.class)
+                .returnResult();
 
-        assertThat(created.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-        assertThat(created.getBody()).isNotNull();
-        Task task = created.getBody();
+        Task task = created.getResponseBody();
+        assertThat(task).isNotNull();
         assertThat(task.id()).isPositive();
         assertThat(task.title()).isEqualTo("Write the report");
         assertThat(task.completed()).isFalse();
 
-        ResponseEntity<Task[]> list = restTemplate.getForEntity(url("/api/tasks"), Task[].class);
-        assertThat(list.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(list.getBody()).extracting(Task::id).contains(task.id());
+        restClient.get()
+                .uri("/api/tasks")
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody(Task[].class)
+                .value(tasks -> assertThat(tasks)
+                        .extracting(Task::id)
+                        .contains(task.id()));
 
-        ResponseEntity<Task> completed = restTemplate.exchange(
-                url("/api/tasks/" + task.id()),
-                HttpMethod.PATCH,
-                new HttpEntity<>(new UpdateTaskRequest(true)),
-                Task.class);
+        restClient.patch()
+                .uri("/api/tasks/{id}", task.id())
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(new UpdateTaskRequest(true))
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody(Task.class)
+                .value(updated -> assertThat(updated.completed()).isTrue());
 
-        assertThat(completed.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(completed.getBody()).isNotNull();
-        assertThat(completed.getBody().completed()).isTrue();
+        restClient.delete()
+                .uri("/api/tasks/{id}", task.id())
+                .exchange()
+                .expectStatus().isNoContent();
 
-        restTemplate.delete(url("/api/tasks/" + task.id()));
-
-        ResponseEntity<String> afterDelete = restTemplate.getForEntity(
-                url("/api/tasks/" + task.id()),
-                String.class);
-        assertThat(afterDelete.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        restClient.get()
+                .uri("/api/tasks/{id}", task.id())
+                .exchange()
+                .expectStatus().isNotFound();
     }
 
     @Test
     void rejectsBlankTitleWithProblemDetail() {
-        ResponseEntity<String> response = restTemplate.postForEntity(
-                url("/api/tasks"),
-                new CreateTaskRequest("   "),
-                String.class);
-
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(response.getBody()).contains("title");
+        restClient.post()
+                .uri("/api/tasks")
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(new CreateTaskRequest("   "))
+                .exchange()
+                .expectStatus().isBadRequest()
+                .expectBody()
+                .jsonPath("$.errors.title").exists();
     }
 
     @Test
     void returnsNotFoundForUnknownTask() {
-        ResponseEntity<String> response = restTemplate.getForEntity(url("/api/tasks/999999"), String.class);
-
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
-        assertThat(response.getBody()).contains("999999");
-    }
-
-    private URI url(String path) {
-        return URI.create("http://localhost:" + port + path);
+        restClient.get()
+                .uri("/api/tasks/999999")
+                .exchange()
+                .expectStatus().isNotFound()
+                .expectBody()
+                .jsonPath("$.detail").exists();
     }
 }

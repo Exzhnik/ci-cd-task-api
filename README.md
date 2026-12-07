@@ -4,7 +4,7 @@
 
 ## Стек
 
-- Java 21, Spring Boot 3.5, Maven Wrapper
+- Java 21, Spring Boot 4.1, Maven Wrapper
 - REST API для задач, in-memory хранилище
 - JUnit 5, MockMvc/TestRestTemplate, bash E2E через API
 - Docker, multistage build
