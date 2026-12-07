@@ -26,24 +26,30 @@
   <div class="sub">Фрагменты artifacts <code>ansible-first-run.log</code> и <code>ansible-second-run.log</code>; SSH-адрес и секреты не выводятся.</div>
 
   <div class="run">Первый запуск (развёртывание нового образа)</div>
-  <pre>TASK [Pull the requested application image] ************************************
+  <pre>TASK [Require an amd64 target for the amd64 image] *****************************
+ok: [app_server]
+
+TASK [Pull the requested application image] ************************************
 <span class="changed">changed:</span> [app_server]
 
 TASK [Start or update the application container] *******************************
 <span class="changed">changed:</span> [app_server]
 
 PLAY RECAP *********************************************************************
-app_server  : ok=6  <span class="changed">changed=2</span>  unreachable=0  failed=0  skipped=2  rescued=0  ignored=0</pre>
+app_server  : ok=8  <span class="changed">changed=2</span>  unreachable=0  failed=0  skipped=2  rescued=0  ignored=0</pre>
 
   <div class="run">Второй запуск (тот же образ и конфигурация)</div>
-  <pre>TASK [Pull the requested application image] ************************************
+  <pre>TASK [Require an amd64 target for the amd64 image] *****************************
+ok: [app_server]
+
+TASK [Pull the requested application image] ************************************
 ok: [app_server]
 
 TASK [Start or update the application container] *******************************
 ok: [app_server]
 
 PLAY RECAP *********************************************************************
-app_server  : ok=6  <span class="ok">changed=0</span>  unreachable=0  failed=0  skipped=2  rescued=0  ignored=0
+app_server  : ok=8  <span class="ok">changed=0</span>  unreachable=0  failed=0  skipped=2  rescued=0  ignored=0
 
 <span class="ok">grep -Eq 'changed=0.*failed=0' ansible-second-run.log</span>  <span class="muted"># проверка job</span></pre>
 
