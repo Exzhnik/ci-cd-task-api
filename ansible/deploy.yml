@@ -25,12 +25,12 @@
       changed_when: false
       register: target_arch
 
-    - name: Require an amd64 target for the amd64 image
+    - name: Require a supported target architecture
       ansible.builtin.assert:
-        that: target_arch.stdout == "x86_64"
+        that: target_arch.stdout in ["x86_64", "aarch64", "arm64"]
         fail_msg: >-
-          The image is built for linux/amd64, but the target reports
-          {{ target_arch.stdout }}. Use a matching host or build a multi-arch image.
+          The image supports linux/amd64 and linux/arm64, but the target reports
+          {{ target_arch.stdout }}. Use a supported host.
 
     - name: Check that the Docker SDK for Python is available on the target
       ansible.builtin.command:

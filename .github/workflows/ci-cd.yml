@@ -165,15 +165,18 @@ jobs:
           if-no-files-found: warn
 
   build:
-    name: Build image
+    name: Build multi-arch image
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
     needs: [secret-scanning, sast, sca, test]
     permissions:
       contents: read
+      packages: write
     outputs:
-      image: ${{ steps.meta.outputs.image }}
+      image_ref: ${{ steps.ref.outputs.image_ref }}
+      ci_ref: ${{ steps.meta.outputs.ci_ref }}
       repo: ${{ steps.meta.outputs.repo }}
+      tag: ${{ steps.meta.outputs.tag }}
       version: ${{ steps.meta.outputs.version }}
     steps:
       - name: Check out repository
@@ -191,24 +194,48 @@ jobs:
             echo "tag=$tag"
             echo "version=$version"
             echo "image=$repo:$tag"
+            echo "ci_ref=$repo:ci-$tag"
           } >> "$GITHUB_OUTPUT"
 
-      - name: Build Docker image
-        run: |
-          docker build --pull --platform linux/amd64 \
-            -t "${{ steps.meta.outputs.image }}" \
-            -t "${{ steps.meta.outputs.repo }}:${{ steps.meta.outputs.version }}" \
-            .
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
 
-      - name: Save image for E2E and publish
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      - name: Build and push multi-arch image for main
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        id: multi
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.ci_ref }}
+          provenance: false
+
+      - name: Build amd64 image for pull requests
+        if: github.event_name != 'push' || github.ref != 'refs/heads/main'
+        id: pr
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64
+          load: true
+          tags: ${{ steps.meta.outputs.image }}
+
+      - name: Save PR image for E2E
+        if: github.event_name != 'push' || github.ref != 'refs/heads/main'
         run: |
           set -euo pipefail
-          docker save \
-            "${{ steps.meta.outputs.image }}" \
-            "${{ steps.meta.outputs.repo }}:${{ steps.meta.outputs.version }}" \
-            | gzip -1 > docker-image.tar.gz
+          docker save "${{ steps.meta.outputs.image }}" | gzip -1 > docker-image.tar.gz
 
-      - name: Upload image artifact
+      - name: Upload PR image
+        if: github.event_name != 'push' || github.ref != 'refs/heads/main'
         uses: actions/upload-artifact@v7
         with:
           name: docker-image
@@ -216,57 +243,117 @@ jobs:
           compression-level: 0
           retention-days: 3
 
+      - name: Resolve image reference
+        id: ref
+        run: |
+          set -euo pipefail
+          if [[ "${{ github.event_name }}" == "push" && "${{ github.ref }}" == "refs/heads/main" ]]; then
+            [[ -n "${{ steps.multi.outputs.digest }}" ]]
+            echo "image_ref=${{ steps.meta.outputs.repo }}@${{ steps.multi.outputs.digest }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "image_ref=${{ steps.meta.outputs.image }}" >> "$GITHUB_OUTPUT"
+          fi
+
   e2e:
-    name: E2E and image scan
+    name: E2E amd64 and arm64
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     needs: build
     permissions:
       contents: read
+      packages: read
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
 
-      - name: Download the built image
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+
+      - name: Log in to GHCR
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      - name: Pull the tested multi-arch image
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: docker pull "${{ needs.build.outputs.image_ref }}"
+
+      - name: Download the PR image
+        if: github.event_name != 'push' || github.ref != 'refs/heads/main'
         uses: actions/download-artifact@v7
         with:
           name: docker-image
           path: .
 
-      - name: Load the built image
+      - name: Load the PR image
+        if: github.event_name != 'push' || github.ref != 'refs/heads/main'
         run: gunzip -c docker-image.tar.gz | docker load
 
-      - name: Start the built image for E2E
+      - name: Start the amd64 image for E2E
         run: |
           set -euo pipefail
-          docker run -d --name task-api-e2e -p 18080:8080 "${{ needs.build.outputs.image }}"
+          docker run -d --name task-api-e2e --platform linux/amd64 -p 18080:8080 "${{ needs.build.outputs.image_ref }}"
           for _ in $(seq 1 30); do
             if curl -fsS http://127.0.0.1:18080/actuator/health >/dev/null 2>&1; then
               exit 0
             fi
             if ! docker ps --format '{{.Names}}' | grep -qx task-api-e2e; then
-              echo "E2E container exited before becoming healthy" >&2
+              echo "amd64 container exited before becoming healthy" >&2
               docker logs task-api-e2e || true
               exit 1
             fi
             sleep 2
           done
-          echo "E2E container did not become healthy in time" >&2
+          echo "amd64 container did not become healthy in time" >&2
           docker logs task-api-e2e || true
           exit 1
 
-      - name: Run E2E scenario against the image
+      - name: Run E2E against amd64
         run: ./tests/e2e.sh http://127.0.0.1:18080 e2e-report.txt
 
-      - name: Save E2E container logs
+      - name: Save amd64 logs
         if: always()
         run: docker logs task-api-e2e > e2e-container.log 2>&1 || true
 
-      - name: Stop E2E container
+      - name: Stop amd64 container
         if: always()
         run: docker rm -f task-api-e2e || true
 
-      - name: Scan the runtime image with Trivy
+      - name: Pull arm64 image
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: docker pull --platform linux/arm64 "${{ needs.build.outputs.image_ref }}"
+
+      - name: Start the arm64 image for E2E
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          set -euo pipefail
+          docker run -d --name task-api-e2e-arm64 --platform linux/arm64 -p 18081:8080 "${{ needs.build.outputs.image_ref }}"
+          for _ in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:18081/actuator/health >/dev/null 2>&1; then
+              exit 0
+            fi
+            if ! docker ps --format '{{.Names}}' | grep -qx task-api-e2e-arm64; then
+              echo "arm64 container exited before becoming healthy" >&2
+              docker logs task-api-e2e-arm64 || true
+              exit 1
+            fi
+            sleep 2
+          done
+          echo "arm64 container did not become healthy in time" >&2
+          docker logs task-api-e2e-arm64 || true
+          exit 1
+
+      - name: Run E2E against arm64
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: ./tests/e2e.sh http://127.0.0.1:18081 e2e-report-arm64.txt
+
+      - name: Save arm64 logs
+        if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: docker logs task-api-e2e-arm64 > e2e-container-arm64.log 2>&1 || true
+
+      - name: Stop arm64 container
+        if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: docker rm -f task-api-e2e-arm64 || true
+
+      - name: Scan the amd64 runtime image with Trivy
         if: success()
         run: |
           mkdir -p reports
@@ -276,12 +363,13 @@ jobs:
             aquasec/trivy:0.77.0 \
             image \
             --scanners vuln \
+            --platform linux/amd64 \
             --severity CRITICAL,HIGH \
             --format table \
             --output /reports/trivy-image.txt \
             --exit-code 1 \
             --no-progress \
-            "${{ needs.build.outputs.image }}"
+            "${{ needs.build.outputs.image_ref }}"
 
       - name: Upload E2E and image scan reports
         if: always()
@@ -290,12 +378,14 @@ jobs:
           name: e2e-and-image-scan-reports
           path: |
             e2e-report.txt
+            e2e-report-arm64.txt
             e2e-container.log
+            e2e-container-arm64.log
             reports/
           if-no-files-found: warn
 
   publish:
-    name: Publish image
+    name: Publish multi-arch image
     runs-on: ubuntu-latest
     timeout-minutes: 15
     needs: [build, e2e]
@@ -304,39 +394,23 @@ jobs:
       contents: read
       packages: write
     outputs:
-      image: ${{ steps.tags.outputs.image }}
-      image_ref: ${{ steps.digest.outputs.image_ref }}
+      image_ref: ${{ steps.publish.outputs.image_ref }}
     steps:
-      - name: Download the tested image
-        uses: actions/download-artifact@v7
-        with:
-          name: docker-image
-          path: .
-
-      - name: Load the tested image
-        run: gunzip -c docker-image.tar.gz | docker load
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@v3
 
       - name: Log in to GHCR
         run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
 
-      - name: Record image reference
-        id: tags
-        run: echo "image=${{ needs.build.outputs.image }}" >> "$GITHUB_OUTPUT"
-
-      - name: Publish image and resolve digest
-        id: digest
+      - name: Tag the tested multi-arch image
+        id: publish
         run: |
           set -euo pipefail
-          push_output="$(docker push "${{ needs.build.outputs.image }}" 2>&1)"
-          printf '%s\n' "$push_output"
-          digest="$(printf '%s\n' "$push_output" | sed -n 's/.*digest: \(sha256:[0-9a-f]*\).*/\1/p' | tail -1)"
-          if [[ -z "$digest" ]]; then
-            digest="$(docker image inspect "${{ needs.build.outputs.image }}" --format '{{range .RepoDigests}}{{println .}}{{end}}' | sed -n 's/.*@//p' | head -1)"
-          fi
-          [[ -n "$digest" ]]
-          docker push "${{ needs.build.outputs.repo }}:${{ needs.build.outputs.version }}"
-          echo "image_ref=${{ needs.build.outputs.repo }}@$digest" >> "$GITHUB_OUTPUT"
-          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          docker buildx imagetools create \
+            -t "${{ needs.build.outputs.repo }}:${{ needs.build.outputs.tag }}" \
+            -t "${{ needs.build.outputs.repo }}:${{ needs.build.outputs.version }}" \
+            "${{ needs.build.outputs.image_ref }}"
+          echo "image_ref=${{ needs.build.outputs.image_ref }}" >> "$GITHUB_OUTPUT"
 
   deploy:
     name: Deploy with Ansible
