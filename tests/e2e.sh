@@ -30,8 +30,6 @@ cleanup() {
 }
 trap cleanup EXIT
 
-echo "E2E target: $BASE_URL" | tee -a "$REPORT"
-
 health_ok=false
 for _ in $(seq 1 30); do
     if curl -fsS "$BASE_URL/actuator/health" 2>/dev/null | jq -e '.status == "UP"' >/dev/null 2>&1; then
