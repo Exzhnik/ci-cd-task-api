@@ -66,8 +66,8 @@
   <div class="date">7 декабря 2026 г.</div>
   <table>
     <tr><td>Репозиторий</td><td><a href="https://github.com/Exzhnik/ci-cd-task-api">github.com/Exzhnik/ci-cd-task-api</a></td></tr>
-    <tr><td>Запуск</td><td><a href="https://github.com/Exzhnik/ci-cd-task-api/actions/runs/47896518105">#47896518105</a></td></tr>
-    <tr><td>Образ</td><td><code>ghcr.io/exzhnik/ci-cd-task-api:sha-019a4bb</code> (<code>v1.0.12</code>)</td></tr>
+    <tr><td>Запуск</td><td><a href="https://github.com/Exzhnik/ci-cd-task-api/actions/runs/48087936529">#48087936529</a></td></tr>
+    <tr><td>Образ</td><td><code>ghcr.io/exzhnik/ci-cd-task-api:sha-4ad0de1</code> (<code>v1.0.13</code>)</td></tr>
   </table>
 </section>
 
@@ -83,7 +83,7 @@
     <tr><th style="width:22%">Параметр</th><th>Значение</th></tr>
     <tr>
       <td>Запуск</td>
-      <td>Run #47896518105, commit <code>019a4bb</code>, успешно, 6m 2s, 9 jobs, 8 artifacts.</td>
+      <td>Run #48087936529, commit <code>4ad0de1</code>, успешно, 6m 3s, 9 jobs, 8 artifacts.</td>
     </tr>
     <tr>
       <td>Проверки</td>
@@ -155,7 +155,7 @@
     <div class="cap">Рис. 1. Успешный запуск pipeline.</div>
   </div>
   <p class="small muted">
-    <a href="https://github.com/Exzhnik/ci-cd-task-api/actions/runs/47896518105">Run #47896518105</a>.
+    <a href="https://github.com/Exzhnik/ci-cd-task-api/actions/runs/48087936529">Run #48087936529</a>.
     Artifacts: gitleaks-report, semgrep-report, trivy-fs-report, test-reports,
     iac-reports, e2e-and-image-scan-reports, deployment-evidence.
   </p>
@@ -222,9 +222,9 @@ ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75.0", "-jar", "/app/task-api.jar"]</p
     <tr><th style="width:25%">Параметр</th><th>Значение</th></tr>
     <tr><td>Registry</td><td>GHCR</td></tr>
     <tr><td>Image</td><td><code>ghcr.io/exzhnik/ci-cd-task-api</code> (amd64, arm64, public)</td></tr>
-    <tr><td>Версия</td><td><code>sha-019a4bb</code></td></tr>
-    <tr><td>Тег</td><td><code>v1.0.12</code></td></tr>
-    <tr><td>Digest</td><td><code>sha256:7e6241ed6d6afdee365975378a4833c590665b3a35c33bf6a34c31713c4b11f8</code></td></tr>
+    <tr><td>Версия</td><td><code>sha-4ad0de1</code></td></tr>
+    <tr><td>Тег</td><td><code>v1.0.13</code></td></tr>
+    <tr><td>Digest</td><td><code>sha256:b4c9ce7e9d6e88ebf1a34ff93ef8bfc75734223b84e15eff25a6e9dd9ecf31da</code></td></tr>
   </table>
 
 </section>
@@ -311,7 +311,7 @@ $ curl -s http://&lt;SERVER_IP&gt;:18080/api/tasks
     <tr><td>E2E</td><td>8/8 amd64, 8/8 arm64, 8/8 после деплоя</td></tr>
     <tr><td>IaC</td><td>Hadolint и ansible-lint, 0 findings</td></tr>
     <tr><td>Docker</td><td>Multistage, non-root, порт 8080</td></tr>
-    <tr><td>Публикация</td><td>GHCR, <code>sha-019a4bb</code>, <code>v1.0.12</code></td></tr>
+    <tr><td>Публикация</td><td>GHCR, <code>sha-4ad0de1</code>, <code>v1.0.13</code></td></tr>
     <tr><td>Ansible</td><td>Удалённый сервер, деплой по digest, <code>changed=0</code></td></tr>
     <tr><td>Секреты</td><td>GitHub Secrets, адрес маскируется, артефакты без URL</td></tr>
   </table>
@@ -321,7 +321,7 @@ $ curl -s http://&lt;SERVER_IP&gt;:18080/api/tasks
       <h3>Ссылки</h3>
       <ul>
         <li><a href="https://github.com/Exzhnik/ci-cd-task-api">Репозиторий</a></li>
-        <li><a href="https://github.com/Exzhnik/ci-cd-task-api/actions/runs/47896518105">Запуск #47896518105</a></li>
+        <li><a href="https://github.com/Exzhnik/ci-cd-task-api/actions/runs/48087936529">Запуск #48087936529</a></li>
         <li><a href="https://github.com/Exzhnik/ci-cd-task-api/blob/main/.github/workflows/ci-cd.yml">Workflow</a></li>
         <li><a href="https://github.com/Exzhnik/ci-cd-task-api/blob/main/ansible/deploy.yml">Ansible playbook</a></li>
       </ul>
@@ -332,9 +332,9 @@ $ curl -s http://&lt;SERVER_IP&gt;:18080/api/tasks
 ./mvnw spring-boot:run
 ./tests/e2e.sh http://localhost:8080
 
-docker pull ghcr.io/exzhnik/ci-cd-task-api:sha-019a4bb
+docker pull ghcr.io/exzhnik/ci-cd-task-api:sha-4ad0de1
 docker run --rm -p 8080:8080 \
-  ghcr.io/exzhnik/ci-cd-task-api:sha-019a4bb</pre>
+  ghcr.io/exzhnik/ci-cd-task-api:sha-4ad0de1</pre>
     </div>
   </div>
 </section>
